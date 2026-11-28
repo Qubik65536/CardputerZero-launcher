@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
 // SPDX-License-Identifier: MIT
 
-//! The tree: a slowly turning 3D cone made of needle particles, with a strand of
-//! twinkling lights flowing up a spiral, ornaments, glints, and a star on top that
-//! throws sparks. Every pixel is computed here; nothing is a sprite.
+//! The tree, made entirely of particles: a slowly turning 3D cone of needles around
+//! a trunk of bark particles, a strand of twinkling lights flowing up a spiral,
+//! ornaments, glints, and a star of gold particles that throws sparks. There are no
+//! filled shapes: every part is points (some drawn as a soft 3x3 splat).
 //!
-//! Heights `t` run from 0 (bottom) to 1 (top). A point on the tree is its height, its
-//! distance from the trunk and its angle around it; each frame those are turned by
-//! the spin angle and projected to the screen. Points facing us ("depth" near 1) are
-//! bright and drawn last, points behind the trunk are dim and drawn first.
+//! Heights `t` run from 0 (bottom of the branches) to 1 (top). A point on the tree
+//! is its height, its distance from the trunk and its angle around it; each frame
+//! those are turned by the spin angle and projected to the screen. Points facing us
+//! ("depth" near 1) are bright and drawn last, points behind the trunk are dim and
+//! drawn first, and points deep inside the branches are darker than the tips.
 
 use std::f32::consts::TAU;
 
@@ -22,11 +24,19 @@ const RADIUS: f32 = 58.0;
 /// How much nearer points sit lower on the screen: we look at the tree slightly from above.
 const TILT: f32 = 0.18;
 const TIERS: f32 = 5.0;
-const NEEDLE_COUNT: usize = 2400;
+const NEEDLE_COUNT: usize = 5200;
+const BARK_COUNT: usize = 320;
+const TRUNK_RADIUS: f32 = 6.0;
+const TRUNK_BOTTOM: f32 = -0.07; // below the lowest branches, in tree heights
+const TRUNK_TOP: f32 = 0.08;
 const LIGHT_COUNT: usize = 72;
 const LIGHT_TURNS: f32 = 5.0;
 const LIGHT_FLOW: f32 = 0.02; // how fast the strand moves up, in tree heights per second
 const ORNAMENT_COUNT: usize = 16;
+const STAR_PARTICLES: usize = 170;
+const HALO_PARTICLES: usize = 70;
+const STAR_OUTER: f32 = 9.5;
+const STAR_INNER: f32 = 3.9;
 const SPARKS_PER_SECOND: f32 = 60.0;
 const GLINTS_PER_SECOND: f32 = 8.0;
 const GLINT_LIFE: f32 = 0.35;
@@ -38,11 +48,9 @@ type Rgb = (u8, u8, u8);
 
 const NEEDLE_GREENS: [Rgb; 5] = [(24, 118, 52), (34, 139, 64), (46, 160, 78), (20, 96, 46), (70, 176, 92)];
 const SNOW_TIP: Rgb = (226, 236, 252);
-const TRUNK: u16 = rgb(92, 58, 32);
-const BODY: u16 = rgb(8, 44, 22); // the shade between the needles
-const TRUNK_SHADOW: u16 = rgb(58, 36, 20);
+const BARK: [Rgb; 3] = [(96, 60, 34), (118, 76, 44), (70, 44, 24)];
 const STAR_GOLD: u16 = rgb(255, 214, 90);
-const STAR_CORE: u16 = rgb(255, 246, 200);
+const STAR_CORE: u16 = rgb(255, 248, 210);
 const ORNAMENT_COLORS: [Rgb; 4] = [(220, 40, 52), (240, 190, 60), (60, 112, 232), (205, 212, 224)];
 
 /// Light strand color schemes: a name and the colors that repeat along the strand.
@@ -64,6 +72,52 @@ pub fn outline(t: f32) -> f32 {
 fn shade((red, green, blue): Rgb, brightness: f32) -> u16 {
     let scale = |channel: u8| (channel as f32 * brightness).clamp(0.0, 255.0) as u8;
     rgb(scale(red), scale(green), scale(blue))
+}
+
+/// Draw one particle at (x, y) with opacity `alpha` (0..1). `spread` 1 is a single
+/// pixel, 2 adds a soft cross around it, 3 a soft 3x3 splat with a faint halo.
+fn splat(display: &mut Display, x: f32, y: f32, color: u16, alpha: f32, spread: u8) {
+    let (x, y) = (x as i32, y as i32);
+    let level = |fraction: f32| (alpha * fraction * 255.0).clamp(0.0, 255.0) as u8;
+    display.blend_pixel(x, y, color, level(1.0));
+    if spread >= 2 {
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            display.blend_pixel(x + dx, y + dy, color, level(0.45));
+        }
+    }
+    if spread >= 3 {
+        for (dx, dy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+            display.blend_pixel(x + dx, y + dy, color, level(0.25));
+        }
+        for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2)] {
+            display.blend_pixel(x + dx, y + dy, color, level(0.12));
+        }
+    }
+}
+
+/// Is (x, y) inside the polygon? (Even-odd rule: count edge crossings of a ray.)
+fn inside(polygon: &[(f32, f32)], x: f32, y: f32) -> bool {
+    let mut result = false;
+    let mut previous = polygon[polygon.len() - 1];
+    for &point in polygon {
+        if (point.1 > y) != (previous.1 > y) && x < (previous.0 - point.0) * (y - point.1) / (previous.1 - point.1) + point.0
+        {
+            result = !result;
+        }
+        previous = point;
+    }
+    result
+}
+
+/// The ten corners of a five-pointed star around (0, 0), pointing up.
+fn star_corners() -> Vec<(f32, f32)> {
+    (0..10)
+        .map(|index| {
+            let radius = if index % 2 == 0 { STAR_OUTER } else { STAR_INNER };
+            let angle = -TAU / 4.0 + index as f32 * TAU / 10.0;
+            (radius * angle.cos(), radius * angle.sin())
+        })
+        .collect()
 }
 
 /// Where a point of the tree lands on the screen, and how much it faces us.
@@ -96,15 +150,32 @@ impl Spot {
     }
 }
 
+/// A needle or a bark particle.
 struct Needle {
     spot: Spot,
     color: Rgb,
+    outer: f32, // 0 at the trunk .. 1 at the tip of a branch: inner ones are in shadow
     phase: f32,
 }
 
 struct Ornament {
     spot: Spot,
     color: Rgb,
+}
+
+/// A particle of the star, at (x, y) from its center before the star sways.
+struct StarParticle {
+    x: f32,
+    y: f32,
+    phase: f32,
+}
+
+/// A faint particle circling the star.
+struct HaloParticle {
+    angle: f32,
+    radius: f32,
+    speed: f32, // radians per second
+    alpha: f32,
 }
 
 struct Spark {
@@ -122,9 +193,11 @@ struct Glint {
 }
 
 pub struct Tree {
-    needles: Vec<Needle>,
+    needles: Vec<Needle>, // NEEDLE_COUNT needles, then the bark
     ornaments: Vec<Ornament>,
     light_phases: Vec<f32>,
+    star: Vec<StarParticle>,
+    halo: Vec<HaloParticle>,
     sparks: Vec<Spark>,
     glints: Vec<Glint>,
     angle: f32,
@@ -136,19 +209,42 @@ pub struct Tree {
     projected: Vec<Projected>, // this frame's needle positions, in needle order
 }
 
+fn make_needles(random: &mut Random) -> Vec<Needle> {
+    let mut needles: Vec<Needle> = (0..NEEDLE_COUNT)
+        .map(|_| {
+            // More needles low down, where the tree is wider; most towards the tips.
+            let t = 1.0 - random.unit().sqrt();
+            let edge = outline(t);
+            let outer = random.unit().powf(0.4);
+            let snowy = outer > 0.85 && random.unit() < 0.08;
+            let color = if snowy { SNOW_TIP } else { NEEDLE_GREENS[random.index(NEEDLE_GREENS.len())] };
+            Needle { spot: Spot::new(t, edge * outer, random.range(0.0, TAU)), color, outer, phase: random.range(0.0, TAU) }
+        })
+        .collect();
+    needles.extend((0..BARK_COUNT).map(|_| {
+        let t = random.range(TRUNK_BOTTOM, TRUNK_TOP);
+        let outer = random.unit().powf(0.3);
+        let spot = Spot::new(t, TRUNK_RADIUS * outer, random.range(0.0, TAU));
+        Needle { spot, color: BARK[random.index(BARK.len())], outer, phase: random.range(0.0, TAU) }
+    }));
+    needles
+}
+
+fn make_star(random: &mut Random) -> Vec<StarParticle> {
+    let corners = star_corners();
+    let mut particles = Vec::with_capacity(STAR_PARTICLES);
+    while particles.len() < STAR_PARTICLES {
+        let (x, y) = (random.range(-STAR_OUTER, STAR_OUTER), random.range(-STAR_OUTER, STAR_OUTER));
+        if inside(&corners, x, y) {
+            particles.push(StarParticle { x, y, phase: random.range(0.0, TAU) });
+        }
+    }
+    particles
+}
+
 impl Tree {
     pub fn new(random: &mut Random) -> Tree {
-        let needles = (0..NEEDLE_COUNT)
-            .map(|_| {
-                // More needles low down, where the tree is wider; most near the surface.
-                let t = 1.0 - random.unit().sqrt();
-                let edge = outline(t);
-                let radius = edge * random.unit().powf(0.35);
-                let snowy = radius > edge * 0.85 && random.unit() < 0.08;
-                let color = if snowy { SNOW_TIP } else { NEEDLE_GREENS[random.index(NEEDLE_GREENS.len())] };
-                Needle { spot: Spot::new(t, radius, random.range(0.0, TAU)), color, phase: random.range(0.0, TAU) }
-            })
-            .collect();
+        let needles = make_needles(random);
         let ornaments = (0..ORNAMENT_COUNT)
             .map(|index| {
                 let t = random.range(0.08, 0.78);
@@ -157,10 +253,21 @@ impl Tree {
             })
             .collect();
         let light_phases = (0..LIGHT_COUNT).map(|_| random.range(0.0, TAU)).collect();
+        let star = make_star(random);
+        let halo = (0..HALO_PARTICLES)
+            .map(|_| HaloParticle {
+                angle: random.range(0.0, TAU),
+                radius: random.range(STAR_OUTER, STAR_OUTER + 8.0),
+                speed: random.range(-0.8, 0.8),
+                alpha: random.range(0.15, 0.45),
+            })
+            .collect();
         Tree {
             needles,
             ornaments,
             light_phases,
+            star,
+            halo,
             sparks: Vec::new(),
             glints: Vec::new(),
             angle: 0.0,
@@ -169,7 +276,7 @@ impl Tree {
             scheme: 0,
             spark_budget: 0.0,
             glint_budget: 0.0,
-            projected: Vec::with_capacity(NEEDLE_COUNT),
+            projected: Vec::with_capacity(NEEDLE_COUNT + BARK_COUNT),
         }
     }
 
@@ -227,7 +334,7 @@ impl Tree {
         self.glint_budget += GLINTS_PER_SECOND * dt;
         while self.glint_budget >= 1.0 {
             self.glint_budget -= 1.0;
-            self.glints.push(Glint { needle: random.index(self.needles.len()), life: GLINT_LIFE });
+            self.glints.push(Glint { needle: random.index(NEEDLE_COUNT), life: GLINT_LIFE });
         }
         for glint in &mut self.glints {
             glint.life -= dt;
@@ -243,29 +350,14 @@ impl Tree {
         let (spin_sin, spin_cos) = self.angle.sin_cos();
         self.projected.clear();
         self.projected.extend(self.needles.iter().map(|needle| needle.spot.project(spin_cos, spin_sin)));
+        for particle in &mut self.halo {
+            particle.angle = (particle.angle + particle.speed * dt) % TAU;
+        }
         self.emit_sparks(dt, random);
         self.emit_glints(dt, random);
     }
 
-    /// A dark green silhouette behind the needles, one triangle per tier, so the
-    /// tree reads as solid instead of the sky showing through.
-    fn draw_body(display: &mut Display) {
-        for tier in 0..TIERS as usize {
-            let bottom = tier as f32 / TIERS;
-            let top = ((tier + 1) as f32 / TIERS + 0.06).min(1.0); // tiers overlap a little
-            let half_width = outline(bottom) * 0.92;
-            let (base_y, apex_y) = (BASE_Y - bottom * HEIGHT, BASE_Y - top * HEIGHT);
-            display.fill_triangle((CENTER_X, apex_y), (CENTER_X - half_width, base_y), (CENTER_X + half_width, base_y), BODY, 170);
-        }
-    }
-
-    fn draw_trunk(display: &mut Display) {
-        let (x, y) = (CENTER_X as i32 - 7, BASE_Y as i32 - 8);
-        display.fill_rect(x, y, 14, 16, TRUNK);
-        display.fill_rect(x, y, 4, 16, TRUNK_SHADOW);
-    }
-
-    /// Needles on one side of the trunk: `front` false = behind it.
+    /// Needles and bark on one side of the trunk: `front` false = behind it.
     fn draw_needles(&self, display: &mut Display, time: f32, front: bool) {
         for (needle, point) in self.needles.iter().zip(&self.projected) {
             if (point.depth >= 0.0) != front {
@@ -273,8 +365,15 @@ impl Tree {
             }
             let facing = (point.depth + 1.0) / 2.0;
             let shimmer = 0.92 + 0.08 * (time * 2.0 + needle.phase).sin();
-            let brightness = (0.4 + 0.8 * facing) * shimmer;
-            display.set_pixel(point.x as i32, point.y as i32, shade(needle.color, brightness));
+            let shadow = 0.45 + 0.55 * needle.outer; // deep inside the branches is darker
+            let brightness = (0.4 + 0.8 * facing) * shimmer * shadow;
+            let color = shade(needle.color, brightness);
+            if front && needle.outer > 0.8 && point.depth > 0.4 {
+                // The tips facing us are a touch bigger, so the tree reads as full.
+                splat(display, point.x, point.y, color, 1.0, 2);
+            } else {
+                display.set_pixel(point.x as i32, point.y as i32, color);
+            }
         }
     }
 
@@ -294,13 +393,19 @@ impl Tree {
             if (point.depth >= 0.0) != front {
                 continue;
             }
-            let twinkle = 0.55 + 0.45 * (time * 4.0 + phase).sin();
+            let twinkle = 0.7 + 0.3 * (time * 4.0 + phase).sin();
             let visibility = if front { 1.0 } else { 0.3 }; // behind the needles
-            let (x, y) = (point.x as i32, point.y as i32);
-            let glow = shade(color, 1.0);
-            display.fill_circle(x, y, 3, glow, (60.0 * twinkle * visibility) as u8);
-            display.fill_circle(x, y, 1, glow, (230.0 * twinkle * visibility) as u8);
-            display.blend_pixel(x, y, WHITE, (200.0 * twinkle * visibility) as u8);
+            let glow = shade(color, 1.15);
+            // A bright particle inside two rings of glow particles.
+            for (radius, count, alpha) in [(1.6, 6, 0.7), (3.0, 10, 0.3)] {
+                for step in 0..count {
+                    let angle = step as f32 * TAU / count as f32 + time;
+                    let (x, y) = (point.x + radius * angle.cos(), point.y + radius * angle.sin());
+                    splat(display, x, y, glow, alpha * twinkle * visibility, 1);
+                }
+            }
+            splat(display, point.x, point.y, glow, twinkle * visibility, 2);
+            splat(display, point.x, point.y, WHITE, 0.85 * twinkle * visibility, 1);
         }
     }
 
@@ -311,11 +416,21 @@ impl Tree {
             if (point.depth >= 0.0) != front {
                 continue;
             }
-            let (x, y) = (point.x as i32, point.y as i32);
             let brightness = 0.35 + 0.65 * (point.depth + 1.0) / 2.0;
-            display.fill_circle(x, y, if point.depth > 0.5 { 3 } else { 2 }, shade(ornament.color, brightness), 255);
+            // A bauble: a small ball of particles, lit from the top left, with a
+            // white highlight particle.
+            let (x, y) = (point.x as i32, point.y as i32);
+            for dy in -2..=2 {
+                for dx in -2..=2 {
+                    if dx * dx + dy * dy > 5 {
+                        continue;
+                    }
+                    let light = 1.0 - (dx + dy) as f32 * 0.12;
+                    display.set_pixel(x + dx, y + dy, shade(ornament.color, brightness * light));
+                }
+            }
             if front {
-                display.blend_pixel(x - 1, y - 1, WHITE, (220.0 * brightness) as u8); // highlight
+                display.blend_pixel(x - 1, y - 1, WHITE, (230.0 * brightness) as u8);
             }
         }
     }
@@ -323,56 +438,42 @@ impl Tree {
     fn draw_glints(&self, display: &mut Display) {
         for glint in &self.glints {
             let point = self.projected[glint.needle];
-            if point.depth < 0.0 {
-                continue;
-            }
-            let alpha = (255.0 * (glint.life / GLINT_LIFE)) as u8;
-            let (x, y) = (point.x as i32, point.y as i32);
-            display.blend_pixel(x, y, WHITE, alpha);
-            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                display.blend_pixel(x + dx, y + dy, WHITE, alpha / 2);
+            if point.depth >= 0.0 {
+                splat(display, point.x, point.y, WHITE, glint.life / GLINT_LIFE, 2);
             }
         }
     }
 
-    fn draw_star(display: &mut Display, time: f32) {
+    /// The star: particles filling a five-pointed star that sways a little, brighter
+    /// towards its center, with a halo of faint particles circling it.
+    fn draw_star(&self, display: &mut Display, time: f32) {
         let (cx, cy) = Tree::star_position();
         let pulse = 0.75 + 0.25 * (time * 2.5).sin();
-        display.fill_circle(cx as i32, cy as i32, 16, STAR_GOLD, (22.0 * pulse) as u8);
-        display.fill_circle(cx as i32, cy as i32, 10, STAR_GOLD, (40.0 * pulse) as u8);
-        // A five-pointed star: ten corners alternating between two radii, filled as
-        // triangles from the center. It sways a little.
-        let sway = 0.12 * (time * 1.3).sin();
-        let corner = |index: usize| {
-            let radius = if index.is_multiple_of(2) { 9.0 } else { 3.8 };
-            let angle = -TAU / 4.0 + sway + index as f32 * TAU / 10.0;
-            (cx + radius * angle.cos(), cy + radius * angle.sin())
-        };
-        for index in 0..10 {
-            display.fill_triangle((cx, cy), corner(index), corner(index + 1), STAR_GOLD, 255);
+        for particle in &self.halo {
+            let (x, y) = (cx + particle.radius * particle.angle.cos(), cy + particle.radius * particle.angle.sin());
+            splat(display, x, y, STAR_GOLD, particle.alpha * pulse, 1);
         }
-        display.fill_circle(cx as i32, cy as i32, 2, STAR_CORE, 255);
+        let (sway_sin, sway_cos) = (0.12 * (time * 1.3).sin()).sin_cos();
+        for particle in &self.star {
+            let x = cx + particle.x * sway_cos - particle.y * sway_sin;
+            let y = cy + particle.x * sway_sin + particle.y * sway_cos;
+            let center = 1.0 - (particle.x.hypot(particle.y) / STAR_OUTER).min(1.0);
+            let color = blend(STAR_GOLD, STAR_CORE, (center * 255.0) as u8);
+            let twinkle = 0.8 + 0.2 * (time * 5.0 + particle.phase).sin();
+            splat(display, x, y, color, twinkle, if center > 0.5 { 2 } else { 1 });
+        }
     }
 
     fn draw_sparks(&self, display: &mut Display) {
         for spark in &self.sparks {
             let fresh = spark.life / spark.max_life; // 1 when born, 0 when gone
             let color = blend(STAR_GOLD, WHITE, (fresh * 200.0) as u8);
-            let (x, y) = (spark.x as i32, spark.y as i32);
-            display.blend_pixel(x, y, color, (255.0 * fresh) as u8);
-            if fresh > 0.6 {
-                // Young sparks are bigger: a small cross.
-                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                    display.blend_pixel(x + dx, y + dy, color, (120.0 * fresh) as u8);
-                }
-            }
+            splat(display, spark.x, spark.y, color, fresh, if fresh > 0.6 { 2 } else { 1 });
         }
     }
 
     /// Draw the tree, back to front.
     pub fn draw(&self, display: &mut Display, time: f32) {
-        Tree::draw_trunk(display);
-        Tree::draw_body(display);
         self.draw_lights(display, time, false);
         self.draw_ornaments(display, false);
         self.draw_needles(display, time, false);
@@ -380,14 +481,14 @@ impl Tree {
         self.draw_glints(display);
         self.draw_ornaments(display, true);
         self.draw_lights(display, time, true);
-        Tree::draw_star(display, time);
+        self.draw_star(display, time);
         self.draw_sparks(display);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{outline, RADIUS};
+    use super::{inside, outline, star_corners, RADIUS};
 
     #[test]
     fn the_outline_is_a_tiered_cone() {
@@ -397,5 +498,14 @@ mod tests {
         assert!(outline(0.2) > outline(0.199));
         // Overall it narrows towards the top.
         assert!(outline(0.1) > outline(0.5) && outline(0.5) > outline(0.9));
+    }
+
+    #[test]
+    fn star_particles_fill_the_star() {
+        let star = star_corners();
+        assert!(inside(&star, 0.0, 0.0)); // center
+        assert!(inside(&star, 0.0, -8.0)); // up into the top point
+        assert!(!inside(&star, 0.0, 8.0)); // between the two lower points
+        assert!(!inside(&star, 9.0, 9.0)); // outside
     }
 }

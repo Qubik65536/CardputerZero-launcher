@@ -2,11 +2,12 @@
      SPDX-License-Identifier: MIT -->
 # Christmas Tree
 
-A Christmas tree made of particles, turning under a night sky: about 2,400
-needles in a 3D cone, a strand of twinkling lights flowing up around it,
-ornaments, glints, a star that throws sparks, and snow that drifts on the wind
-and piles up on the ground. Every pixel is computed in plain Rust (no crates)
-and written to the 320x170 framebuffer.
+A Christmas tree made entirely of particles, turning under a night sky: about
+5,200 needles in a 3D cone around a trunk of bark particles, a strand of
+twinkling lights flowing up around it, ornaments, glints, and a star of gold
+particles that throws sparks, with snow that drifts on the wind and piles up on
+the ground. Every pixel is computed in plain Rust (no crates) and written to
+the 320x170 framebuffer.
 
 | Key | Does |
 | --- | --- |
@@ -47,12 +48,14 @@ scp packages/*.deb pi@<device>: && ssh pi@<device> sudo dpkg -i christmas-tree_0
 | File | What |
 | --- | --- |
 | `src/main.rs` | Keys, the 60 fps loop (animation runs on elapsed time), the greeting and messages |
-| `src/tree.rs` | The tree: needles placed in a tiered cone (`outline`), turned and projected each frame and shaded by how much they face you; the light strand on a moving spiral; ornaments; glints; the star (ten triangles) and its sparks with gravity and drag |
+| `src/tree.rs` | The tree, all particles: needles placed in a tiered cone (`outline`) and bark in a cylinder, turned and projected each frame and shaded by how much they face you and how deep in the branches they sit; lights on a moving spiral, each a bright particle in rings of glow particles; ornaments as small lit balls of particles; glints; the star (particles filling a five-pointed star, with a circling halo) and its sparks with gravity and drag |
 | `src/snow.rs` | Flakes in two layers (far ones behind the tree, near ones in front) that sway with a changing wind, and the snow bank where landed flakes pile up and slowly melt |
 | `src/sky.rs` | Gradient sky, twinkling stars, the moon |
 | `src/random.rs` | A tiny xorshift generator |
-| `src/display.rs`, `src/font.rs`, `src/input.rs` | Framebuffer canvas (pixels, blending, circles, triangles, text), the 8x16 font, the keyboard |
+| `src/display.rs`, `src/font.rs`, `src/input.rs` | Framebuffer canvas (pixels, blending, circles, text), the 8x16 font, the keyboard |
 
 Points behind the trunk are dimmed and drawn first, points facing you are
 bright and drawn last, so the lights and ornaments disappear behind the tree
-as it turns. A dark green silhouette under the needles keeps the tree solid.
+as it turns. There are no filled shapes in the tree: a particle is one pixel or
+a soft 3x3 splat (`splat` in `tree.rs`), and the tree looks solid because there
+are many of them, darker towards the trunk.

@@ -188,26 +188,6 @@ impl Display {
         }
     }
 
-    /// Fill the triangle with corners a, b and c, mixed in with `alpha` (255 = opaque).
-    pub fn fill_triangle(&mut self, a: (f32, f32), b: (f32, f32), c: (f32, f32), color: u16, alpha: u8) {
-        let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
-        if area == 0.0 {
-            return;
-        }
-        // A pixel is inside when it is on the same side of all three edges.
-        let edge = |p: (f32, f32), q: (f32, f32), x: f32, y: f32| ((q.0 - p.0) * (y - p.1) - (q.1 - p.1) * (x - p.0)) / area;
-        let (left, right) = (a.0.min(b.0).min(c.0).floor() as i32, a.0.max(b.0).max(c.0).ceil() as i32);
-        let (top, bottom) = (a.1.min(b.1).min(c.1).floor() as i32, a.1.max(b.1).max(c.1).ceil() as i32);
-        for y in top..=bottom {
-            for x in left..=right {
-                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                if edge(a, b, px, py) >= 0.0 && edge(b, c, px, py) >= 0.0 && edge(c, a, px, py) >= 0.0 {
-                    self.blend_pixel(x, y, color, alpha);
-                }
-            }
-        }
-    }
-
     /// Draw ASCII text with the built-in 8x16 font, enlarged `scale` times
     /// (scale 1 = 8x16 pixels per character, 2 = 16x32). Returns the width drawn.
     pub fn draw_text(&mut self, x: i32, y: i32, text: &str, color: u16, scale: i32) -> i32 {
