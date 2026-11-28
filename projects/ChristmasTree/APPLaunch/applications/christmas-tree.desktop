@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Christmas Tree
+Exec=/usr/share/APPLaunch/bin/christmas-tree
+Terminal=false
+Icon=share/images/christmas-tree_100.png
+Type=Application

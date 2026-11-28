@@ -22,6 +22,7 @@ directory**, with the Python virtual environment active and
 | CameraApp | ✅ CMake `darwin-arm64` preset | ✅ CMake `linux-x86-64` | ❌ needs libcamera ≥ 0.7.2 sysroot | ❌ same |
 | Keyboard-Guide (submodule) | ✅ CMake | ✅ CMake | ✅ CMake toolchain file | ✅ same |
 | CardputerZero-Emulator | ✅ CMake | ✅ CMake | n/a (desktop tool) | n/a |
+| ChristmasTree (Rust, from `rust-fb`) | ✅ `fbsim -- cargo run` | ✅ same | ✅ `cargo build --release --target aarch64-unknown-linux-gnu` | ✅ same |
 
 ## SCons projects (HelloWorld, UserDemo, APPLaunch, ZClaw, LaunchWizard)
 

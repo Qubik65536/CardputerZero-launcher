@@ -1,0 +1,9 @@
+{
+  "id": "christmas-tree",
+  "name": "Christmas Tree",
+  "version": "0.1.0",
+  "description": "A Christmas tree of particles with twinkling lights, a sparkling star and falling snow.",
+  "maintainer": "Your Name <you@example.com>",
+  "binary": "target/aarch64-unknown-linux-gnu/release/christmas-tree",
+  "desktop_binary": "target/debug/christmas-tree"
+}

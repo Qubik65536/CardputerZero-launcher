@@ -97,7 +97,8 @@ launcher/
 │   │   └── main/ui/            # Chat UI, client, setup, and runtime fonts
 │   ├── Calculator/             # Calculator
 │   ├── AppStore/               # App store
-│   └── HelloWorld/             # Hello World example
+│   ├── HelloWorld/             # Hello World example
+│   └── ChristmasTree/          # Particle Christmas tree (Rust, framebuffer)
 ├── templates/                  # App templates: cpp-lvgl, rust-fb, zig-fb, ocaml-fb
 ├── ext_components/             # External components (Miniaudio, RadioLib, etc.)
 ├── docs/                       # Project documentation
