@@ -275,18 +275,6 @@ impl Tree {
         self.emit_sparkles(dt, random);
     }
 
-    /// Add one particle's light at (x, y); bright ones spill a little into their neighbours.
-    fn glow(display: &mut Display, x: f32, y: f32, color: (f32, f32, f32), strength: f32) {
-        let (x, y) = (x as i32, y as i32);
-        display.add_light(x, y, color.0 * strength, color.1 * strength, color.2 * strength);
-        if strength > 0.55 {
-            let spill = strength * 0.25;
-            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                display.add_light(x + dx, y + dy, color.0 * spill, color.1 * spill, color.2 * spill);
-            }
-        }
-    }
-
     pub fn draw(&self, display: &mut Display, time: f32) {
         let base = self.color();
         let (spin_sin, spin_cos) = self.angle.sin_cos();
@@ -298,11 +286,11 @@ impl Tree {
             let crown = if particle.kind == Kind::Crown { pulse } else { 1.0 };
             let whiten = |channel: f32| channel + (255.0 - channel) * particle.white;
             let color = (whiten(base.0), whiten(base.1), whiten(base.2));
-            Tree::glow(display, x, y, color, particle.brightness * facing * twinkle * crown);
+            display.glow(x, y, color, particle.brightness * facing * twinkle * crown);
         }
         for sparkle in &self.sparkles {
             let fade = sparkle.life / sparkle.max_life;
-            Tree::glow(display, sparkle.x, sparkle.y, base, 0.8 * fade);
+            display.glow(sparkle.x, sparkle.y, base, 0.8 * fade);
         }
     }
 }

@@ -164,6 +164,19 @@ impl Display {
         *pixel = rgb(channel(old_red, 5, red), channel(old_green, 6, green), channel(old_blue, 5, blue));
     }
 
+    /// Add one particle's light at (x, y): `color` channels 0..255 times `strength`.
+    /// Bright particles spill a little light into their four neighbours.
+    pub fn glow(&mut self, x: f32, y: f32, color: (f32, f32, f32), strength: f32) {
+        let (x, y) = (x as i32, y as i32);
+        self.add_light(x, y, color.0 * strength, color.1 * strength, color.2 * strength);
+        if strength > 0.55 {
+            let spill = strength * 0.25;
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                self.add_light(x + dx, y + dy, color.0 * spill, color.1 * spill, color.2 * spill);
+            }
+        }
+    }
+
     /// Draw ASCII text with the built-in 8x16 font, enlarged `scale` times
     /// (scale 1 = 8x16 pixels per character, 2 = 16x32). Returns the width drawn.
     pub fn draw_text(&mut self, x: i32, y: i32, text: &str, color: u16, scale: i32) -> i32 {

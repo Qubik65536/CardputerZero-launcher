@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 //! Christmas Tree: a turning cloud of glowing particles spiralling up into a tree,
-//! under a starry sky, rendered pixel by pixel on the CardputerZero.
+//! under a starry sky with falling snow, rendered pixel by pixel on the CardputerZero.
 //!
 //! Z/C (or left/right) change the spin, SPACE stops it, ENTER changes the color, F/X
-//! (or up/down) make the cloud looser or tighter, ESC quits.
+//! (or up/down) make the cloud looser or tighter, S changes the snow, ESC quits.
 
 mod display;
 mod font;
 mod input;
 mod random;
 mod sky;
+mod snow;
 mod tree;
 
 use std::process::ExitCode;
@@ -22,13 +23,14 @@ use display::{rgb, Display};
 use input::{keys, Direction, KeyEvent, Keyboard};
 use random::Random;
 use sky::Sky;
+use snow::Snow;
 use tree::Tree;
 
 const FRAME_TIME: Duration = Duration::from_millis(16); // ~60 frames per second
 const MAX_STEP: f32 = 0.05; // seconds; longer pauses don't make things jump
 const SPIN_STEP: f32 = 0.3; // radians per second per key press
 const SPREAD_STEP: f32 = 0.25;
-const HINT: &str = "Z/C spin F/X cloud ENTER color";
+const HINT: &str = "Z/C spin F/X cloud S snow ENTER color";
 const HINT_SECONDS: f32 = 6.0;
 const MESSAGE_SECONDS: f32 = 2.0;
 const GREETING: &str = "Merry Christmas";
@@ -38,6 +40,7 @@ struct App {
     random: Random,
     sky: Sky,
     tree: Tree,
+    snow: Snow,
     time: f32,
     message: String, // shown at the bottom until message_until
     message_until: f32,
@@ -49,7 +52,8 @@ impl App {
         let mut random = Random::new(0x1225_2025);
         let sky = Sky::new(&mut random);
         let tree = Tree::new(&mut random);
-        App { random, sky, tree, time: 0.0, message: HINT.to_string(), message_until: HINT_SECONDS, running: true }
+        let snow = Snow::new(&mut random);
+        App { random, sky, tree, snow, time: 0.0, message: HINT.to_string(), message_until: HINT_SECONDS, running: true }
     }
 
     fn say(&mut self, message: String) {
@@ -82,6 +86,10 @@ impl App {
                 let theme = self.tree.next_theme();
                 self.say(format!("Color: {theme}"));
             }
+            (None, keys::S) => {
+                let level = self.snow.next_level();
+                self.say(format!("Snow: {level}"));
+            }
             (None, keys::SPACE) => {
                 let spinning = self.tree.toggle_spin();
                 self.say(if spinning { "Spinning" } else { "Paused" }.to_string());
@@ -98,6 +106,7 @@ impl App {
     fn update(&mut self, dt: f32) {
         self.time += dt;
         self.tree.update(dt, &mut self.random);
+        self.snow.update(dt, self.time, &mut self.random);
     }
 
     /// The text color: the tree's color, a little whiter.
@@ -127,6 +136,7 @@ impl App {
     fn draw(&self, display: &mut Display) {
         self.sky.draw(display, self.time, self.tree.color());
         self.tree.draw(display, self.time);
+        self.snow.draw(display, self.time, self.tree.color());
         self.draw_greeting(display);
         self.draw_message(display);
     }

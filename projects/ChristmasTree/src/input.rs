@@ -38,6 +38,7 @@ pub mod keys {
     pub const DOWN: u16 = 108;
     pub const Q: u16 = 16;
     pub const F: u16 = 33;
+    pub const S: u16 = 31;
     pub const Z: u16 = 44;
     pub const X: u16 = 45;
     pub const C: u16 = 46;

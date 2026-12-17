@@ -5,7 +5,7 @@
 A Christmas tree made of a glowing cloud of particles, turning under a starry
 sky: about 7,000 particles scattered around a spiral ribbon that climbs a cone,
 a faint haze inside it, rings that spread across the ground, a pulsing crown on
-top, and sparkles drifting up off the ribbon. Particles add up their light, so
+top, and sparkles drifting up off the ribbon, with snow falling around it. Particles add up their light, so
 where many overlap the tree glows towards white. Every pixel is computed in
 plain Rust (no crates) and written to the 320x170 framebuffer.
 
@@ -15,6 +15,7 @@ plain Rust (no crates) and written to the 320x170 framebuffer.
 | SPACE | Stop or restart the spin |
 | ENTER | Next color: Lavender, Gold, Ice, Rose, Mint |
 | F / X (or up / down) | Looser / tighter cloud around the ribbon |
+| S | Snow: Off, Light, Heavy |
 | ESC | Quit |
 
 Made from the `rust-fb` template; [docs/app-development/rust.md](../../docs/app-development/rust.md)
@@ -49,9 +50,10 @@ scp packages/*.deb pi@<device>: && ssh pi@<device> sudo dpkg -i christmas-tree_0
 | --- | --- |
 | `src/main.rs` | Keys, the 60 fps loop (animation runs on elapsed time), the greeting and messages |
 | `src/tree.rs` | The particles: the ribbon (a bright core tight on the spiral and a softer cloud that widens towards the bottom), the haze, the ground rings and spill, the crown and the sparkles; each frame they are turned by the spin, projected, and added to the screen, brighter when they face you |
+| `src/snow.rs` | Snowflakes in two layers (small, slow and dim far away; big, soft and fast nearby) that sway in a changing wind, land on the ground and glint while they melt |
 | `src/sky.rs` | Black sky with faint and bright star particles, tinted towards the tree's color |
 | `src/random.rs` | A tiny xorshift generator, with normally distributed numbers for the cloud |
-| `src/display.rs`, `src/font.rs`, `src/input.rs` | Framebuffer canvas (rectangles, additive light, text), the 8x16 font, the keyboard |
+| `src/display.rs`, `src/font.rs`, `src/input.rs` | Framebuffer canvas (rectangles, additive light and `glow`, text), the 8x16 font, the keyboard |
 
 Each particle adds its light to the pixel it lands on (`add_light` in
 `display.rs`) instead of covering it, so the drawing order doesn't matter and
