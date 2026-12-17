@@ -29,23 +29,10 @@ const fn rgb565_to_xrgb8888(pixel: u16) -> u32 {
 }
 
 pub const BLACK: u16 = rgb(0, 0, 0);
-pub const WHITE: u16 = rgb(255, 255, 255);
 
 /// Character cell of the built-in font at scale 1, in pixels.
 pub const CHAR_WIDTH: i32 = 8;
 pub const CHAR_HEIGHT: i32 = font::HEIGHT as i32;
-
-fn mix_channel(under: u16, over: u16, alpha: u32, shift: u32, mask: u32) -> u16 {
-    let below = (under as u32 >> shift) & mask;
-    let above = (over as u32 >> shift) & mask;
-    (((below * (255 - alpha) + above * alpha + 127) / 255) << shift) as u16
-}
-
-/// Mix two RGB565 colors: `alpha` 0 = all `under`, 255 = all `over`.
-pub fn blend(under: u16, over: u16, alpha: u8) -> u16 {
-    let alpha = alpha as u32;
-    mix_channel(under, over, alpha, 11, 0x1F) | mix_channel(under, over, alpha, 5, 0x3F) | mix_channel(under, over, alpha, 0, 0x1F)
-}
 
 struct Geometry {
     path: PathBuf,
@@ -162,30 +149,19 @@ impl Display {
         }
     }
 
-    /// Set one pixel; coordinates outside the screen are ignored.
-    pub fn set_pixel(&mut self, x: i32, y: i32, color: u16) {
-        if x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height {
-            self.pixels[y as usize * self.width + x as usize] = color;
+    /// Add light to the pixel at (x, y): `red`, `green` and `blue` in 0..255 add to
+    /// what is there, saturating at white. Overlapping particles glow brighter.
+    pub fn add_light(&mut self, x: i32, y: i32, red: f32, green: f32, blue: f32) {
+        if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
+            return;
         }
-    }
-
-    /// Mix `color` over the pixel at (x, y); `alpha` 0 = invisible, 255 = opaque.
-    pub fn blend_pixel(&mut self, x: i32, y: i32, color: u16, alpha: u8) {
-        if x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height {
-            let pixel = &mut self.pixels[y as usize * self.width + x as usize];
-            *pixel = blend(*pixel, color, alpha);
-        }
-    }
-
-    /// Fill a circle centered on (cx, cy), mixed in with `alpha` (255 = opaque).
-    pub fn fill_circle(&mut self, cx: i32, cy: i32, radius: i32, color: u16, alpha: u8) {
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                if dx * dx + dy * dy <= radius * radius + radius {
-                    self.blend_pixel(cx + dx, cy + dy, color, alpha);
-                }
-            }
-        }
+        let pixel = &mut self.pixels[y as usize * self.width + x as usize];
+        let channel = |value: u16, bits: u32, add: f32| {
+            let max = ((1u32 << bits) - 1) as f32;
+            ((value as f32 * 255.0 / max) + add).clamp(0.0, 255.0) as u8
+        };
+        let (old_red, old_green, old_blue) = ((*pixel >> 11) & 0x1F, (*pixel >> 5) & 0x3F, *pixel & 0x1F);
+        *pixel = rgb(channel(old_red, 5, red), channel(old_green, 6, green), channel(old_blue, 5, blue));
     }
 
     /// Draw ASCII text with the built-in 8x16 font, enlarged `scale` times

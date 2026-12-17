@@ -2,19 +2,19 @@
      SPDX-License-Identifier: MIT -->
 # Christmas Tree
 
-A Christmas tree made entirely of particles, turning under a night sky: about
-5,200 needles in a 3D cone around a trunk of bark particles, a strand of
-twinkling lights flowing up around it, ornaments, glints, and a star of gold
-particles that throws sparks, with snow that drifts on the wind and piles up on
-the ground. Every pixel is computed in plain Rust (no crates) and written to
-the 320x170 framebuffer.
+A Christmas tree made of a glowing cloud of particles, turning under a starry
+sky: about 7,000 particles scattered around a spiral ribbon that climbs a cone,
+a faint haze inside it, rings that spread across the ground, a pulsing crown on
+top, and sparkles drifting up off the ribbon. Particles add up their light, so
+where many overlap the tree glows towards white. Every pixel is computed in
+plain Rust (no crates) and written to the 320x170 framebuffer.
 
 | Key | Does |
 | --- | --- |
 | Z / C (or left / right) | Spin slower / faster, or the other way |
 | SPACE | Stop or restart the spin |
-| ENTER | Next lights: Classic, Warm white, Icy blue, Candy |
-| F / X (or up / down) | More / less snow |
+| ENTER | Next color: Lavender, Gold, Ice, Rose, Mint |
+| F / X (or up / down) | Looser / tighter cloud around the ribbon |
 | ESC | Quit |
 
 Made from the `rust-fb` template; [docs/app-development/rust.md](../../docs/app-development/rust.md)
@@ -48,14 +48,13 @@ scp packages/*.deb pi@<device>: && ssh pi@<device> sudo dpkg -i christmas-tree_0
 | File | What |
 | --- | --- |
 | `src/main.rs` | Keys, the 60 fps loop (animation runs on elapsed time), the greeting and messages |
-| `src/tree.rs` | The tree, all particles: needles placed in a tiered cone (`outline`) and bark in a cylinder, turned and projected each frame and shaded by how much they face you and how deep in the branches they sit; lights on a moving spiral, each a bright particle in rings of glow particles; ornaments as small lit balls of particles; glints; the star (particles filling a five-pointed star, with a circling halo) and its sparks with gravity and drag |
-| `src/snow.rs` | Flakes in two layers (far ones behind the tree, near ones in front) that sway with a changing wind, and the snow bank where landed flakes pile up and slowly melt |
-| `src/sky.rs` | Gradient sky, twinkling stars, the moon |
-| `src/random.rs` | A tiny xorshift generator |
-| `src/display.rs`, `src/font.rs`, `src/input.rs` | Framebuffer canvas (pixels, blending, circles, text), the 8x16 font, the keyboard |
+| `src/tree.rs` | The particles: the ribbon (a bright core tight on the spiral and a softer cloud that widens towards the bottom), the haze, the ground rings and spill, the crown and the sparkles; each frame they are turned by the spin, projected, and added to the screen, brighter when they face you |
+| `src/sky.rs` | Black sky with faint and bright star particles, tinted towards the tree's color |
+| `src/random.rs` | A tiny xorshift generator, with normally distributed numbers for the cloud |
+| `src/display.rs`, `src/font.rs`, `src/input.rs` | Framebuffer canvas (rectangles, additive light, text), the 8x16 font, the keyboard |
 
-Points behind the trunk are dimmed and drawn first, points facing you are
-bright and drawn last, so the lights and ornaments disappear behind the tree
-as it turns. There are no filled shapes in the tree: a particle is one pixel or
-a soft 3x3 splat (`splat` in `tree.rs`), and the tree looks solid because there
-are many of them, darker towards the trunk.
+Each particle adds its light to the pixel it lands on (`add_light` in
+`display.rs`) instead of covering it, so the drawing order doesn't matter and
+dense places glow. Bright particles spill a little light into their neighbours.
+The cloud's scatter is stored per particle in standard deviations, so F/X can
+widen or tighten the whole cloud at once.

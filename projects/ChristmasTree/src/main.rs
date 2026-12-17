@@ -1,46 +1,43 @@
 // SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
 // SPDX-License-Identifier: MIT
 
-//! Christmas Tree: a turning tree of particles under a night sky, with flowing lights,
-//! a sparkling star and falling snow, rendered pixel by pixel on the CardputerZero.
+//! Christmas Tree: a turning cloud of glowing particles spiralling up into a tree,
+//! under a starry sky, rendered pixel by pixel on the CardputerZero.
 //!
-//! Z/C (or left/right) change the spin, SPACE stops it, ENTER changes the lights, F/X
-//! (or up/down) make it snow more or less, ESC quits.
+//! Z/C (or left/right) change the spin, SPACE stops it, ENTER changes the color, F/X
+//! (or up/down) make the cloud looser or tighter, ESC quits.
 
 mod display;
 mod font;
 mod input;
 mod random;
 mod sky;
-mod snow;
 mod tree;
 
 use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use display::{rgb, Display, BLACK};
+use display::{rgb, Display};
 use input::{keys, Direction, KeyEvent, Keyboard};
 use random::Random;
 use sky::Sky;
-use snow::Snow;
 use tree::Tree;
 
 const FRAME_TIME: Duration = Duration::from_millis(16); // ~60 frames per second
 const MAX_STEP: f32 = 0.05; // seconds; longer pauses don't make things jump
 const SPIN_STEP: f32 = 0.3; // radians per second per key press
-const HINT: &str = "Z/C spin F/X snow ENTER lights";
+const SPREAD_STEP: f32 = 0.25;
+const HINT: &str = "Z/C spin F/X cloud ENTER color";
 const HINT_SECONDS: f32 = 6.0;
 const MESSAGE_SECONDS: f32 = 2.0;
 const GREETING: &str = "Merry Christmas";
-const GREETING_COLORS: [u16; 3] = [rgb(255, 96, 96), rgb(255, 214, 96), rgb(120, 224, 120)];
-const MESSAGE_TEXT: u16 = rgb(30, 40, 70);
+const YEAR: &str = "2026";
 
 struct App {
     random: Random,
     sky: Sky,
     tree: Tree,
-    snow: Snow,
     time: f32,
     message: String, // shown at the bottom until message_until
     message_until: f32,
@@ -52,8 +49,7 @@ impl App {
         let mut random = Random::new(0x1225_2025);
         let sky = Sky::new(&mut random);
         let tree = Tree::new(&mut random);
-        let snow = Snow::new(&mut random);
-        App { random, sky, tree, snow, time: 0.0, message: HINT.to_string(), message_until: HINT_SECONDS, running: true }
+        App { random, sky, tree, time: 0.0, message: HINT.to_string(), message_until: HINT_SECONDS, running: true }
     }
 
     fn say(&mut self, message: String) {
@@ -75,16 +71,16 @@ impl App {
                 self.say(format!("Spin {spin:+.1}"));
             }
             (Some(Direction::Up), _) => {
-                let flakes = self.snow.change(1);
-                self.say(format!("Snow {flakes}"));
+                let spread = self.tree.change_spread(SPREAD_STEP);
+                self.say(format!("Cloud {spread:.2}"));
             }
             (Some(Direction::Down), _) => {
-                let flakes = self.snow.change(-1);
-                self.say(format!("Snow {flakes}"));
+                let spread = self.tree.change_spread(-SPREAD_STEP);
+                self.say(format!("Cloud {spread:.2}"));
             }
             (None, keys::ENTER) => {
-                let scheme = self.tree.next_scheme();
-                self.say(format!("Lights: {scheme}"));
+                let theme = self.tree.next_theme();
+                self.say(format!("Color: {theme}"));
             }
             (None, keys::SPACE) => {
                 let spinning = self.tree.toggle_spin();
@@ -102,18 +98,20 @@ impl App {
     fn update(&mut self, dt: f32) {
         self.time += dt;
         self.tree.update(dt, &mut self.random);
-        self.snow.update(dt, self.time, &mut self.random);
     }
 
-    /// "Merry Christmas", each letter cycling through red, gold and green.
+    /// The text color: the tree's color, a little whiter.
+    fn text_color(&self, strength: f32) -> u16 {
+        let (red, green, blue) = self.tree.color();
+        let channel = |value: f32| ((value + (255.0 - value) * 0.3) * strength) as u8;
+        rgb(channel(red), channel(green), channel(blue))
+    }
+
+    /// "Merry Christmas" and the year, on the left like a card.
     fn draw_greeting(&self, display: &mut Display) {
-        let shift = (self.time * 2.0) as usize;
-        for (index, letter) in GREETING.chars().enumerate() {
-            let x = 6 + index as i32 * display::CHAR_WIDTH;
-            let text = letter.to_string();
-            display.draw_text(x + 1, 4, &text, BLACK, 1);
-            display.draw_text(x, 3, &text, GREETING_COLORS[(index + shift) % GREETING_COLORS.len()], 1);
-        }
+        let glow = 0.85 + 0.15 * (self.time * 1.5).sin();
+        display.draw_text(10, 60, GREETING, self.text_color(glow), 1);
+        display.draw_text(10, 78, YEAR, self.text_color(0.7 * glow), 1);
     }
 
     fn draw_message(&self, display: &mut Display) {
@@ -123,15 +121,12 @@ impl App {
         let width = Display::text_width(&self.message, 1);
         let x = (display.width() as i32 - width) / 2;
         let y = display.height() as i32 - display::CHAR_HEIGHT - 1;
-        display.draw_text(x, y, &self.message, MESSAGE_TEXT, 1);
+        display.draw_text(x, y, &self.message, self.text_color(0.9), 1);
     }
 
     fn draw(&self, display: &mut Display) {
-        self.sky.draw(display, self.time);
-        self.snow.draw_flakes(display, false);
-        self.snow.draw_ground(display);
+        self.sky.draw(display, self.time, self.tree.color());
         self.tree.draw(display, self.time);
-        self.snow.draw_flakes(display, true);
         self.draw_greeting(display);
         self.draw_message(display);
     }

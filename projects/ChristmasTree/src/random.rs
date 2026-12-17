@@ -27,6 +27,12 @@ impl Random {
         low + (high - low) * self.unit()
     }
 
+    /// A normally distributed number: mean 0, standard deviation 1 (Box-Muller).
+    pub fn normal(&mut self) -> f32 {
+        let radius = (-2.0 * (1.0 - self.unit()).ln()).sqrt();
+        radius * (std::f32::consts::TAU * self.unit()).cos()
+    }
+
     /// An index in 0..count.
     pub fn index(&mut self, count: usize) -> usize {
         self.next_u32() as usize % count
@@ -47,5 +53,7 @@ mod tests {
             assert!((-3.0..5.0).contains(&value));
             assert!(random.index(4) < 4);
         }
+        let mean = (0..10_000).map(|_| random.normal()).sum::<f32>() / 10_000.0;
+        assert!(mean.abs() < 0.05);
     }
 }
