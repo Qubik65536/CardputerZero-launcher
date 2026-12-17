@@ -115,18 +115,28 @@ impl App {
         self.snow.update(dt, self.time, &mut self.random);
     }
 
-    /// The text color: the tree's color, a little whiter.
-    fn text_color(&self, strength: f32) -> u16 {
-        let (red, green, blue) = self.tree.color();
+    /// The text color: the tree's color at `t` (0..1), a little whiter.
+    fn text_color(&self, t: f32, strength: f32) -> u16 {
+        let (red, green, blue) = self.tree.color_at(t);
         let channel = |value: f32| ((value + (255.0 - value) * 0.3) * strength) as u8;
         rgb(channel(red), channel(green), channel(blue))
+    }
+
+    /// Text in the theme's colors: with a gradient theme each letter takes the color a
+    /// step further along it, left to right.
+    fn draw_theme_text(&self, display: &mut Display, x: i32, y: i32, text: &str, strength: f32) {
+        let last = (text.len().max(2) - 1) as f32;
+        for (index, letter) in text.char_indices() {
+            let color = self.text_color(index as f32 / last, strength);
+            display.draw_text(x + index as i32 * display::CHAR_WIDTH, y, &letter.to_string(), color, 1);
+        }
     }
 
     /// "Merry Christmas" and the year, on the left like a card.
     fn draw_greeting(&self, display: &mut Display) {
         let glow = 0.85 + 0.15 * (self.time * 1.5).sin();
-        display.draw_text(10, 60, GREETING, self.text_color(glow), 1);
-        display.draw_text(10, 78, YEAR, self.text_color(0.7 * glow), 1);
+        self.draw_theme_text(display, 10, 60, GREETING, glow);
+        self.draw_theme_text(display, 10, 78, YEAR, 0.7 * glow);
     }
 
     fn draw_message(&self, display: &mut Display) {
@@ -136,7 +146,7 @@ impl App {
         let width = Display::text_width(&self.message, 1);
         let x = (display.width() as i32 - width) / 2;
         let y = display.height() as i32 - display::CHAR_HEIGHT - 1;
-        display.draw_text(x, y, &self.message, self.text_color(0.9), 1);
+        self.draw_theme_text(display, x, y, &self.message, 0.9);
     }
 
     fn draw(&self, display: &mut Display) {

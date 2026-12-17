@@ -14,7 +14,7 @@ plain Rust (no crates) and written to the 320x170 framebuffer.
 | --- | --- |
 | Z / C (or left / right) | Spin slower / faster, or the other way |
 | SPACE | Stop or restart the spin |
-| ENTER | Next color: Lavender, Gold, Ice, Rose, Mint |
+| ENTER | Next color: Lavender, Gold, Ice, Rose, Mint, and Dusk, a gradient from #56728B at the ground to #FF7E30 at the top |
 | F / X (or up / down) | Looser / tighter cloud around the ribbon |
 | S | Snow: Off, Light, Heavy |
 | L | Fairy lights on / off |

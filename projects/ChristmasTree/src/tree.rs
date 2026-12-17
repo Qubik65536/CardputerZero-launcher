@@ -44,14 +44,29 @@ const LIGHT_COLORS: [(f32, f32, f32); 5] =
 const CHASE_SPEED: f32 = 2.5; // radians per second of the brightness wave
 const CHASE_WAVES: f32 = 18.0; // waves along the whole ribbon
 
-/// Color themes: a name and the particles' color (they whiten where they overlap).
-const THEMES: [(&str, (f32, f32, f32)); 5] = [
-    ("Lavender", (196.0, 150.0, 255.0)),
-    ("Gold", (255.0, 196.0, 100.0)),
-    ("Ice", (130.0, 196.0, 255.0)),
-    ("Rose", (255.0, 130.0, 190.0)),
-    ("Mint", (120.0, 240.0, 180.0)),
+type Rgb = (f32, f32, f32);
+
+/// How a theme colors the particles (they whiten where they overlap).
+#[derive(Clone, Copy)]
+enum Paint {
+    Solid(Rgb),
+    /// From the first color at the ground to the second at the top.
+    Gradient(Rgb, Rgb),
+}
+
+/// Color themes, in the order ENTER cycles through them.
+const THEMES: [(&str, Paint); 6] = [
+    ("Lavender", Paint::Solid((196.0, 150.0, 255.0))),
+    ("Gold", Paint::Solid((255.0, 196.0, 100.0))),
+    ("Ice", Paint::Solid((130.0, 196.0, 255.0))),
+    ("Rose", Paint::Solid((255.0, 130.0, 190.0))),
+    ("Mint", Paint::Solid((120.0, 240.0, 180.0))),
+    ("Dusk", Paint::Gradient((86.0, 114.0, 139.0), (255.0, 126.0, 48.0))), // #56728B to #FF7E30
 ];
+
+fn mix(from: Rgb, to: Rgb, amount: f32) -> Rgb {
+    (from.0 + (to.0 - from.0) * amount, from.1 + (to.1 - from.1) * amount, from.2 + (to.2 - from.2) * amount)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -222,9 +237,18 @@ impl Tree {
         }
     }
 
-    /// The current theme color, for the rest of the scene.
-    pub fn color(&self) -> (f32, f32, f32) {
-        THEMES[self.theme].1
+    /// The current theme's color at height `t` (0 ground .. 1 top; a gradient theme
+    /// changes along it, the others don't).
+    pub fn color_at(&self, t: f32) -> Rgb {
+        match THEMES[self.theme].1 {
+            Paint::Solid(color) => color,
+            Paint::Gradient(bottom, top) => mix(bottom, top, t.clamp(0.0, 1.0)),
+        }
+    }
+
+    /// The current theme's middle color, for the rest of the scene.
+    pub fn color(&self) -> Rgb {
+        self.color_at(0.5)
     }
 
     /// Spin faster (positive `step`) or the other way; returns the new speed.
@@ -329,7 +353,6 @@ impl Tree {
     }
 
     pub fn draw(&self, display: &mut Display, time: f32) {
-        let base = self.color();
         let (spin_sin, spin_cos) = self.angle.sin_cos();
         let pulse = 0.8 + 0.2 * (time * 2.2).sin();
         for particle in &self.particles {
@@ -337,6 +360,7 @@ impl Tree {
             let facing = 0.4 + 0.6 * (depth + 1.0) / 2.0;
             let twinkle = 0.8 + 0.2 * (time * 3.0 + particle.phase).sin();
             let crown = if particle.kind == Kind::Crown { pulse } else { 1.0 };
+            let base = self.color_at(particle.t);
             let whiten = |channel: f32| channel + (255.0 - channel) * particle.white;
             let color = (whiten(base.0), whiten(base.1), whiten(base.2));
             display.glow(x, y, color, particle.brightness * facing * twinkle * crown);
@@ -346,7 +370,8 @@ impl Tree {
         }
         for sparkle in &self.sparkles {
             let fade = sparkle.life / sparkle.max_life;
-            display.glow(sparkle.x, sparkle.y, base, 0.8 * fade);
+            let height = (BASE_Y - sparkle.y) / HEIGHT;
+            display.glow(sparkle.x, sparkle.y, self.color_at(height), 0.8 * fade);
         }
     }
 }
@@ -363,6 +388,16 @@ mod tests {
         assert!(t == 0.0 && (radius - RADIUS).abs() < 0.01 && angle == 0.0);
         let (t, radius, angle) = ribbon_point(1.0);
         assert!(t > 0.9 && radius < RADIUS * 0.1 && (angle - TURNS * TAU).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_dusk_gradient_runs_from_ground_to_top() {
+        let mut tree = Tree::new(&mut Random::new(5));
+        assert_eq!(tree.color_at(0.0), tree.color_at(1.0)); // Lavender: one color
+        while tree.next_theme() != "Dusk" {}
+        assert_eq!(tree.color_at(0.0), (86.0, 114.0, 139.0)); // #56728B
+        assert_eq!(tree.color_at(1.0), (255.0, 126.0, 48.0)); // #FF7E30
+        assert_eq!(tree.color_at(2.0), tree.color_at(1.0)); // above the top: still the top color
     }
 
     #[test]
