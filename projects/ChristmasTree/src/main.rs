@@ -105,6 +105,7 @@ impl App {
 
     fn update(&mut self, dt: f32) {
         self.time += dt;
+        self.sky.update(dt, &mut self.random);
         self.tree.update(dt, &mut self.random);
         self.snow.update(dt, self.time, &mut self.random);
     }

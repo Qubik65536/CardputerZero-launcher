@@ -51,7 +51,7 @@ scp packages/*.deb pi@<device>: && ssh pi@<device> sudo dpkg -i christmas-tree_0
 | `src/main.rs` | Keys, the 60 fps loop (animation runs on elapsed time), the greeting and messages |
 | `src/tree.rs` | The particles: the ribbon (a bright core tight on the spiral and a softer cloud that widens towards the bottom), the haze, the ground rings and spill, the crown and the sparkles; each frame they are turned by the spin, projected, and added to the screen, brighter when they face you |
 | `src/snow.rs` | Snowflakes in two layers (small, slow and dim far away; big, soft and fast nearby) that sway in a changing wind, land on the ground and glint while they melt |
-| `src/sky.rs` | Black sky with faint and bright star particles, tinted towards the tree's color |
+| `src/sky.rs` | Black sky with faint and bright star particles, tinted towards the tree's color, and a shooting star every few seconds (a bright head with a fading trail) |
 | `src/random.rs` | A tiny xorshift generator, with normally distributed numbers for the cloud |
 | `src/display.rs`, `src/font.rs`, `src/input.rs` | Framebuffer canvas (rectangles, additive light and `glow`, text), the 8x16 font, the keyboard |
 

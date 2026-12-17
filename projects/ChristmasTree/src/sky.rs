@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 //! The night behind the tree: black, with faint star particles and a few brighter
-//! ones that twinkle, tinted a little towards the tree's color.
+//! ones that twinkle, tinted a little towards the tree's color, and now and then a
+//! shooting star streaking across with a fading trail.
 
 use crate::display::{Display, BLACK};
 use crate::random::Random;
 
 const STAR_COUNT: usize = 170;
 const BRIGHT_STAR_COUNT: usize = 14;
+const SHOT_GAP: (f32, f32) = (3.0, 9.0); // seconds between shooting stars
+const TRAIL_POINTS: usize = 18;
+const TRAIL_SPACING: f32 = 0.012; // seconds of flight between trail points
 
 struct Star {
     x: f32,
@@ -19,8 +23,36 @@ struct Star {
     phase: f32,
 }
 
+/// A shooting star: its head, its velocity, and how long it has left.
+struct Shot {
+    x: f32,
+    y: f32,
+    vx: f32,
+    vy: f32,
+    life: f32,
+    max_life: f32,
+}
+
+impl Shot {
+    fn new(random: &mut Random) -> Shot {
+        let direction = if random.unit() < 0.5 { -1.0 } else { 1.0 };
+        let (speed, angle) = (random.range(170.0, 240.0), random.range(0.3, 0.6)); // below the horizon
+        let life = random.range(0.5, 0.9);
+        Shot {
+            x: random.range(20.0, 300.0),
+            y: random.range(4.0, 50.0),
+            vx: direction * speed * angle.cos(),
+            vy: speed * angle.sin(),
+            life,
+            max_life: life,
+        }
+    }
+}
+
 pub struct Sky {
     stars: Vec<Star>,
+    shot: Option<Shot>,
+    next_shot: f32, // seconds until the next one
 }
 
 impl Sky {
@@ -38,7 +70,36 @@ impl Sky {
                 }
             })
             .collect();
-        Sky { stars }
+        Sky { stars, shot: None, next_shot: SHOT_GAP.0 }
+    }
+
+    pub fn update(&mut self, dt: f32, random: &mut Random) {
+        if let Some(shot) = &mut self.shot {
+            shot.x += shot.vx * dt;
+            shot.y += shot.vy * dt;
+            shot.life -= dt;
+            if shot.life <= 0.0 {
+                self.shot = None;
+            }
+        } else {
+            self.next_shot -= dt;
+            if self.next_shot <= 0.0 {
+                self.shot = Some(Shot::new(random));
+                self.next_shot = random.range(SHOT_GAP.0, SHOT_GAP.1);
+            }
+        }
+    }
+
+    /// The shooting star: a bright head and a trail of fading particles behind it.
+    fn draw_shot(&self, display: &mut Display, color: (f32, f32, f32)) {
+        let Some(shot) = &self.shot else { return };
+        // Fade in quickly, fade out at the end.
+        let fade = (shot.life / 0.25).min(1.0) * ((shot.max_life - shot.life) / 0.08).min(1.0);
+        for point in 0..TRAIL_POINTS {
+            let back = point as f32 * TRAIL_SPACING;
+            let strength = (1.0 - point as f32 / TRAIL_POINTS as f32).powf(1.5) * fade;
+            display.glow(shot.x - shot.vx * back, shot.y - shot.vy * back, color, strength);
+        }
     }
 
     /// `tint` is the tree's color; `time` in seconds since the start.
@@ -58,5 +119,29 @@ impl Sky {
                 }
             }
         }
+        self.draw_shot(display, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Sky;
+    use crate::random::Random;
+
+    #[test]
+    fn shooting_stars_come_and_go() {
+        let mut random = Random::new(9);
+        let mut sky = Sky::new(&mut random);
+        let mut seen = 0;
+        let mut was_flying = false;
+        for _ in 0..(60 * 30) {
+            sky.update(1.0 / 60.0, &mut random); // 30 seconds
+            let flying = sky.shot.is_some();
+            if flying && !was_flying {
+                seen += 1;
+            }
+            was_flying = flying;
+        }
+        assert!((3..=12).contains(&seen), "{seen} shooting stars in 30 s");
     }
 }
