@@ -5,7 +5,8 @@
 //! under a starry sky with falling snow, rendered pixel by pixel on the CardputerZero.
 //!
 //! Z/C (or left/right) change the spin, SPACE stops it, ENTER changes the color, F/X
-//! (or up/down) make the cloud looser or tighter, S changes the snow, ESC quits.
+//! (or up/down) make the cloud looser or tighter, S changes the snow, L turns the
+//! fairy lights on or off, ESC quits.
 
 mod display;
 mod font;
@@ -85,6 +86,10 @@ impl App {
             (None, keys::ENTER) => {
                 let theme = self.tree.next_theme();
                 self.say(format!("Color: {theme}"));
+            }
+            (None, keys::L) => {
+                let on = self.tree.toggle_lights();
+                self.say(format!("Lights {}", if on { "on" } else { "off" }));
             }
             (None, keys::S) => {
                 let level = self.snow.next_level();

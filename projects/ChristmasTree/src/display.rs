@@ -164,6 +164,16 @@ impl Display {
         *pixel = rgb(channel(old_red, 5, red), channel(old_green, 6, green), channel(old_blue, 5, blue));
     }
 
+    /// Paint the pixel at (x, y) with `color` (channels 0..255), replacing what is
+    /// there: for particles that must keep their own color, like colored lights.
+    pub fn put(&mut self, x: f32, y: f32, color: (f32, f32, f32)) {
+        let (x, y) = (x as i32, y as i32);
+        if x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height {
+            let channel = |value: f32| value.clamp(0.0, 255.0) as u8;
+            self.pixels[y as usize * self.width + x as usize] = rgb(channel(color.0), channel(color.1), channel(color.2));
+        }
+    }
+
     /// Add one particle's light at (x, y): `color` channels 0..255 times `strength`.
     /// Bright particles spill a little light into their four neighbours.
     pub fn glow(&mut self, x: f32, y: f32, color: (f32, f32, f32), strength: f32) {

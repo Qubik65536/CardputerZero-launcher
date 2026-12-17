@@ -5,7 +5,8 @@
 A Christmas tree made of a glowing cloud of particles, turning under a starry
 sky: about 7,000 particles scattered around a spiral ribbon that climbs a cone,
 a faint haze inside it, rings that spread across the ground, a pulsing crown on
-top, and sparkles drifting up off the ribbon, with snow falling around it. Particles add up their light, so
+top, sparkles drifting up off the ribbon, and fairy lights in Christmas colors
+along it, with snow falling and shooting stars crossing the sky. Particles add up their light, so
 where many overlap the tree glows towards white. Every pixel is computed in
 plain Rust (no crates) and written to the 320x170 framebuffer.
 
@@ -16,6 +17,7 @@ plain Rust (no crates) and written to the 320x170 framebuffer.
 | ENTER | Next color: Lavender, Gold, Ice, Rose, Mint |
 | F / X (or up / down) | Looser / tighter cloud around the ribbon |
 | S | Snow: Off, Light, Heavy |
+| L | Fairy lights on / off |
 | ESC | Quit |
 
 Made from the `rust-fb` template; [docs/app-development/rust.md](../../docs/app-development/rust.md)
@@ -49,7 +51,7 @@ scp packages/*.deb pi@<device>: && ssh pi@<device> sudo dpkg -i christmas-tree_0
 | File | What |
 | --- | --- |
 | `src/main.rs` | Keys, the 60 fps loop (animation runs on elapsed time), the greeting and messages |
-| `src/tree.rs` | The particles: the ribbon (a bright core tight on the spiral and a softer cloud that widens towards the bottom), the haze, the ground rings and spill, the crown and the sparkles; each frame they are turned by the spin, projected, and added to the screen, brighter when they face you |
+| `src/tree.rs` | The particles: the ribbon (a bright core tight on the spiral and a softer cloud that widens towards the bottom), the haze, the ground rings and spill, the crown, the sparkles and the fairy lights (painted in their own color with a halo of added light, so they stay red, gold, green and blue on any theme); each frame they are turned by the spin, projected, and added to the screen, brighter when they face you |
 | `src/snow.rs` | Snowflakes in two layers (small, slow and dim far away; big, soft and fast nearby) that sway in a changing wind, land on the ground and glint while they melt |
 | `src/sky.rs` | Black sky with faint and bright star particles, tinted towards the tree's color, and a shooting star every few seconds (a bright head with a fading trail) |
 | `src/random.rs` | A tiny xorshift generator, with normally distributed numbers for the cloud |

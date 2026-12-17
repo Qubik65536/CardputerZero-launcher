@@ -4,7 +4,8 @@
 //! The tree: a turning cloud of glowing particles. Most of them scatter around a
 //! spiral ribbon that climbs a cone, a faint haze fills the cone, more spill out
 //! across the ground in rings, a pulsing crown glows at the top, and sparkles drift
-//! up off the ribbon.
+//! up off the ribbon. Fairy lights in Christmas colors sit along the ribbon, with a
+//! wave of brightness chasing up the tree.
 //!
 //! Particles add their light to the screen instead of covering it, so where many
 //! overlap (the ribbon, the crown) they glow towards white, like light does. That
@@ -37,6 +38,11 @@ const DEFAULT_SPIN: f32 = 0.5; // radians per second
 const MAX_SPIN: f32 = 3.0;
 const MIN_SPREAD: f32 = 0.25;
 const MAX_SPREAD: f32 = 2.5;
+const LIGHT_COUNT: usize = 44;
+const LIGHT_COLORS: [(f32, f32, f32); 5] =
+    [(255.0, 70.0, 70.0), (255.0, 200.0, 80.0), (90.0, 230.0, 110.0), (90.0, 150.0, 255.0), (255.0, 235.0, 200.0)];
+const CHASE_SPEED: f32 = 2.5; // radians per second of the brightness wave
+const CHASE_WAVES: f32 = 18.0; // waves along the whole ribbon
 
 /// Color themes: a name and the particles' color (they whiten where they overlap).
 const THEMES: [(&str, (f32, f32, f32)); 5] = [
@@ -70,6 +76,13 @@ struct Particle {
 }
 
 /// A sparkle drifting up from the ribbon, already in screen coordinates.
+/// A fairy light on the ribbon.
+struct Light {
+    along: f32, // 0 at the bottom .. 1 at the top of the ribbon
+    color: (f32, f32, f32),
+    phase: f32,
+}
+
 struct Sparkle {
     x: f32,
     y: f32,
@@ -177,6 +190,8 @@ pub struct Tree {
     spread: f32,
     theme: usize,
     sparkle_budget: f32,
+    lights: Vec<Light>,
+    lights_on: bool,
 }
 
 impl Tree {
@@ -195,6 +210,15 @@ impl Tree {
             spread: 1.0,
             theme: 0,
             sparkle_budget: 0.0,
+            lights: (0..LIGHT_COUNT)
+                .map(|index| Light {
+                    // Evenly along the ribbon, a little jittered, stopping below the crown.
+                    along: ((index as f32 + random.range(0.2, 0.8)) / LIGHT_COUNT as f32) * 0.92,
+                    color: LIGHT_COLORS[index % LIGHT_COLORS.len()],
+                    phase: random.range(0.0, 0.8),
+                })
+                .collect(),
+            lights_on: true,
         }
     }
 
@@ -223,6 +247,12 @@ impl Tree {
     }
 
     /// Switch to the next color theme; returns its name.
+    /// Turn the fairy lights on or off; returns true if they are now on.
+    pub fn toggle_lights(&mut self) -> bool {
+        self.lights_on = !self.lights_on;
+        self.lights_on
+    }
+
     pub fn next_theme(&mut self) -> &'static str {
         self.theme = (self.theme + 1) % THEMES.len();
         THEMES[self.theme].0
@@ -275,6 +305,29 @@ impl Tree {
         self.emit_sparkles(dt, random);
     }
 
+    /// The fairy lights: each a particle of its own color (painted over the ribbon,
+    /// so the color stays true) with a soft halo of added light, brightened by a
+    /// wave that chases up the ribbon, and dimmed when behind the trunk.
+    fn draw_lights(&self, display: &mut Display, time: f32, spin_cos: f32, spin_sin: f32) {
+        for light in &self.lights {
+            let (t, radius, angle) = ribbon_point(light.along);
+            let mut point = particle(Kind::Ribbon, t, radius + 2.0, angle); // just outside the ribbon
+            point.lift = 1.0;
+            let (x, y, depth) = self.project(&point, spin_cos, spin_sin);
+            let wave = 0.5 + 0.5 * (time * CHASE_SPEED - light.along * CHASE_WAVES + light.phase).sin();
+            let strength = (0.45 + 0.75 * wave * wave) * if depth >= 0.0 { 1.0 } else { 0.3 };
+            let halo = strength * 0.3;
+            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)] {
+                display.glow(x + dx, y + dy, light.color, halo);
+            }
+            let core = |scale: f32| (light.color.0 * scale, light.color.1 * scale, light.color.2 * scale);
+            for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                display.put(x + dx, y + dy, core(strength * 0.8));
+            }
+            display.put(x, y, core(strength.min(1.0) + 0.15)); // a touch whiter in the middle
+        }
+    }
+
     pub fn draw(&self, display: &mut Display, time: f32) {
         let base = self.color();
         let (spin_sin, spin_cos) = self.angle.sin_cos();
@@ -287,6 +340,9 @@ impl Tree {
             let whiten = |channel: f32| channel + (255.0 - channel) * particle.white;
             let color = (whiten(base.0), whiten(base.1), whiten(base.2));
             display.glow(x, y, color, particle.brightness * facing * twinkle * crown);
+        }
+        if self.lights_on {
+            self.draw_lights(display, time, spin_cos, spin_sin);
         }
         for sparkle in &self.sparkles {
             let fade = sparkle.life / sparkle.max_life;
