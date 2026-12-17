@@ -36,6 +36,9 @@ const HINT_SECONDS: f32 = 6.0;
 const MESSAGE_SECONDS: f32 = 2.0;
 const GREETING: &str = "Merry Christmas";
 const YEAR: &str = "2026";
+const TAG: &str = "0x4A0000"; // on the right, level with the greeting
+const TEXT_MARGIN: i32 = 10;
+const GREETING_Y: i32 = 60;
 
 struct App {
     random: Random,
@@ -132,11 +135,14 @@ impl App {
         }
     }
 
-    /// "Merry Christmas" and the year, on the left like a card.
+    /// "Merry Christmas" and the year on the left like a card, and the tag on the
+    /// right, level with the greeting and the same distance from the edge.
     fn draw_greeting(&self, display: &mut Display) {
         let glow = 0.85 + 0.15 * (self.time * 1.5).sin();
-        self.draw_theme_text(display, 10, 60, GREETING, glow);
-        self.draw_theme_text(display, 10, 78, YEAR, 0.7 * glow);
+        self.draw_theme_text(display, TEXT_MARGIN, GREETING_Y, GREETING, glow);
+        self.draw_theme_text(display, TEXT_MARGIN, GREETING_Y + 18, YEAR, 0.7 * glow);
+        let tag_x = display.width() as i32 - TEXT_MARGIN - Display::text_width(TAG, 1);
+        self.draw_theme_text(display, tag_x, GREETING_Y, TAG, glow);
     }
 
     fn draw_message(&self, display: &mut Display) {
