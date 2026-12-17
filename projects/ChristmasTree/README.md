@@ -50,7 +50,7 @@ scp packages/*.deb pi@<device>: && ssh pi@<device> sudo dpkg -i christmas-tree_0
 
 | File | What |
 | --- | --- |
-| `src/main.rs` | Keys, the 60 fps loop (animation runs on elapsed time), the greeting ("Merry Christmas" and the year on the left, `0x4A0000` level with it on the right) and messages |
+| `src/main.rs` | Keys, the 60 fps loop (animation runs on elapsed time), the greeting ("Merry Christmas" and the year on the left, `0x4A0000` on the right, centered on those two lines) and messages |
 | `src/tree.rs` | The particles: the ribbon (a bright core tight on the spiral and a softer cloud that widens towards the bottom), the haze, the ground rings and spill, the crown, the sparkles and the fairy lights (painted in their own color with a halo of added light, so they stay red, gold, green and blue on any theme); each frame they are turned by the spin, projected, and added to the screen, brighter when they face you |
 | `src/snow.rs` | Snowflakes in two layers (small, slow and dim far away; big, soft and fast nearby) that sway in a changing wind, land on the ground and glint while they melt |
 | `src/sky.rs` | Black sky with faint and bright star particles, tinted towards the tree's color, and a shooting star every few seconds (a bright head with a fading trail) |
