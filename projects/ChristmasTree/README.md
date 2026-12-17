@@ -32,11 +32,53 @@ the drawing model.
 cargo test
 ```
 
-In the device emulator (build it once, see `docs/app-development/emulator.md`):
+## Test in the emulator
+
+The CardputerZero emulator shows the app inside a picture of the device, with a
+keyboard you can type on or click. Build it once (it needs SDL2, SDL2_image and
+FreeType: `brew install sdl2 sdl2_image freetype`, or
+`apt install libsdl2-dev libsdl2-image-dev libfreetype-dev`):
 
 ```bash
-cargo build && ../../projects/CardputerZero-Emulator/build/cardputer-zero-emu --fb -- target/debug/christmas-tree
+cd ../CardputerZero-Emulator
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j8
+cd ../ChristmasTree
 ```
+
+Then run the app in it, from this directory:
+
+```bash
+EMU=../CardputerZero-Emulator/build/cardputer-zero-emu
+cargo build && $EMU --fb -- target/debug/christmas-tree
+```
+
+**With your computer's keyboard**, press the keys in the table above. The device
+has no arrow keys, so try Z/C and F/X as well as the arrows; S, L, ENTER, SPACE
+and ESC are the same keys as on your keyboard. **With the mouse**, click the
+keys on the pictured keyboard, or the ESC side button. ESC quits the app and
+closes the emulator.
+
+To open it the way the device does, from the launcher's home screen:
+
+```bash
+python3 ../../scripts/emulator_install.py .        # adds its card (rebuild with cargo build; no need to reinstall)
+$EMU                                               # Z/C or arrows to its card, ENTER opens, ESC returns home
+python3 ../../scripts/emulator_install.py . --remove
+```
+
+**Scripted test:** the emulator can press keys and take screenshots by itself,
+at times in milliseconds (key names as SDL spells them: `s`, `l`, `Return`,
+`Space`, `Left`, `Escape`, ...):
+
+```bash
+EMU_TEST_KEYS="2000:s,2300:l,2600:Return,2900:c,3200:x" \
+EMU_TEST_SCREENSHOT="4500:/tmp/christmas-tree.png" EMU_TEST_QUIT_MS=5000 \
+$EMU --fb -- target/debug/christmas-tree
+```
+
+That turns on heavy snow, switches the fairy lights off, picks the Gold color,
+spins faster and tightens the cloud, then saves the 320x170 screen. More in
+[docs/app-development/emulator.md](../../docs/app-development/emulator.md).
 
 ## Build for the device
 
